@@ -524,6 +524,39 @@ if (BEHAVIOR === "review-reemit") {
   process.exit(0);
 }
 
+if (BEHAVIOR === "review-reemit-schema-refused") {
+  // Cursor-managed inference, as Grok Build 2.0.25 answers it: a turn with
+  // --json-schema is refused before the model runs, with one error event and
+  // exit 1. Without the flag the model answers, in JSON when the prompt carries
+  // the schema.
+  if (parsed.flags.jsonSchema) {
+    emit({ type: "error", message: "outputSchema (--json-schema) does not apply to Cursor-managed inference, which cannot hold a reply to a JSON Schema; to use it, configure a custom model endpoint, or unset CURSOR_API_KEY, run \`grok logout\`, set XAI_API_KEY and relaunch" });
+    process.stderr.write("Error: outputSchema (--json-schema) does not apply to Cursor-managed inference\\n");
+    process.exit(1);
+  }
+  if (parsed.flags.resume && /<output_schema>/.test(prompt)) {
+    emit({ type: "text", data: JSON.stringify(REVIEW_OBJECT) });
+  } else {
+    emit({ type: "text", data: "I could not finish formatting the answer." });
+  }
+  emit({ type: "end", stopReason: "end_turn", sessionId, requestId: "req-fake" });
+  state.sessions.push(sessionId);
+  saveState(state);
+  process.exit(0);
+}
+
+if (BEHAVIOR === "transfer-out-of-turns") {
+  // A seed turn that spent its turns on tools, as Grok Build 2.0.25 ends one.
+  emit({ type: "tool_call", toolCallId: "c1", title: "Read", kind: "read", status: "pending", toolName: "read_file", rawInput: { path: "src/main.ts" } });
+  emit({ type: "tool_call_update", toolCallId: "c1", status: "completed", toolName: "read_file" });
+  emit({ type: "max_turns_reached" });
+  emit({ type: "end", stopReason: "max_turn_requests", sessionId, requestId: "req-fake" });
+  process.stderr.write("Error: max turns reached\\n");
+  state.sessions.push(sessionId);
+  saveState(state);
+  process.exit(1);
+}
+
 if (BEHAVIOR === "stop-gate-narrated") {
   // The verdict is not the first thing said — narration comes first.
   emit({ type: "text", data: "Let me check what the previous turn changed." });

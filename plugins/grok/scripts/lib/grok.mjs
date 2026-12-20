@@ -297,15 +297,17 @@ export function buildGrokHeadlessArgs(prompt, options = {}) {
   if (options.sessionId) {
     args.push("--session-id", String(options.sessionId));
   }
-  if (options.write) {
-    args.push("--always-approve");
-  } else {
-    // Read-only: allow investigation tools but block edits.
-    args.push(
-      "--always-approve",
-      "--disallowed-tools",
-      "search_replace,write,image_gen,image_edit,image_to_video,reference_to_video"
-    );
+  args.push("--always-approve");
+  // Read-only: allow investigation tools but block edits. A caller may remove more.
+  const disallowedTools = [
+    ...(options.write ? [] : ["search_replace", "write", "image_gen", "image_edit", "image_to_video", "reference_to_video"]),
+    ...(options.disallowTools ?? [])
+  ];
+  if (disallowedTools.length > 0) {
+    args.push("--disallowed-tools", disallowedTools.join(","));
+  }
+  if (options.allowTools?.length) {
+    args.push("--tools", options.allowTools.join(","));
   }
   if (options.sandbox) {
     args.push("--sandbox", String(options.sandbox));
@@ -393,6 +395,8 @@ export async function runGrokTurn(cwd, options = {}) {
     write: Boolean(options.write ?? (options.sandbox && options.sandbox !== "read-only")),
     sandbox: options.sandbox,
     maxTurns: options.maxTurns,
+    allowTools: options.allowTools,
+    disallowTools: options.disallowTools,
     outputSchema: options.outputSchema,
     rules: options.rules,
     verbatim: options.verbatim,
@@ -834,6 +838,18 @@ function buildTransferContext(sourcePath, maxChars) {
   }
 }
 
+// The seed turn only has to take the transcript in, so it gets no tool that can
+// act or read: the transcript can carry text from pages and files Claude read,
+// and every turn auto-approves its tools. A denylist cannot promise that: with
+// every shell, file and web tool named in --disallowed-tools, Grok Build 2.0.25
+// still listed files through its `Execute` tool, and `glob` is not a name the
+// list accepts. So the seed takes an allowlist of one tool that only keeps a
+// task list in the session (the CLI wants at least one) and denies the MCP
+// meta-tools, which an allowlist of built-in tools leaves in place. With nothing
+// to open, Grok also cannot spend its turns on the files the transcript names.
+const TRANSFER_SEED_TOOLS = ["todo_write"];
+const TRANSFER_SEED_DENIED_TOOLS = ["use_tool", "search_tool"];
+
 /**
  * Transfer a Claude session by seeding a new Grok session with transcript context.
  * Grok does not import Claude JSONL natively; we seed context via headless prompt.
@@ -848,6 +864,7 @@ export async function importExternalAgentSession(cwd, options = {}) {
   const prompt = [
     "You are continuing work transferred from a Claude Code session.",
     "Below is the prior conversation context. Absorb it; do not restate it in full.",
+    "Do not run any tools: everything you need is below.",
     "Reply with a short confirmation that you have the context and are ready to continue.",
     "",
     "<claude_session_context>",
@@ -858,6 +875,9 @@ export async function importExternalAgentSession(cwd, options = {}) {
   const result = await runGrokTurn(cwd, {
     prompt,
     write: false,
+    sandbox: "read-only",
+    allowTools: TRANSFER_SEED_TOOLS,
+    disallowTools: TRANSFER_SEED_DENIED_TOOLS,
     // Without this the CLI keeps only the first 20 KB of the seed and offloads
     // the rest to a file — most of the transferred context, silently.
     verbatim: true,
@@ -874,6 +894,12 @@ export async function importExternalAgentSession(cwd, options = {}) {
 
   return {
     threadId: result.threadId,
+    error:
+      result.status === 0
+        ? null
+        : result.stopReason === "max_turn_requests"
+          ? "Grok ran out of turns before it replied"
+          : result.error?.message || `grok exited with status ${result.status}`,
     stderr: result.stderr
   };
 }

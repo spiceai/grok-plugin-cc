@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.0.5
+
+When Grok runs on Cursor-managed inference, a review whose JSON came back
+unreadable could not be recovered. `/grok:transfer` always ended its seed turn
+with "max turns reached", and that turn could run any tool, the shell
+included, with the transcript as its prompt.
+
+- Grok Build 2.0.25 refuses `--json-schema` on Cursor-managed inference before
+  the model runs: the turn ends with one `error` event and exit 1. The re-emit
+  retry, the only turn that used the flag, therefore failed every time there.
+  When the constrained re-emit fails without an answer, the companion now asks
+  once more in the same session with the schema in the prompt, still allowing a
+  single turn. The constrained re-emit is still tried first, since it
+  guarantees the shape where the flag is accepted.
+- The transfer seed turn has no tools to act or read with. It ran with
+  `--always-approve`, no sandbox and the shell tool available, while its prompt
+  is the transcript, which can quote pages and files Claude read. It now runs
+  under the read-only sandbox with an allowlist of `todo_write` alone (the CLI
+  wants at least one tool; it only keeps a task list in the session) and the
+  MCP meta-tools `use_tool` and `search_tool` denied. A denylist was not
+  enough: with every shell, file and web tool named in it, Grok Build 2.0.25
+  still listed files through its `Execute` tool, and `glob` is not a name the
+  list accepts. The prompt also says it needs no tools.
+- With nothing to open, the seed no longer spends its two turns on the files
+  the transcript names and stops at "max turns reached" before it replies. The
+  context was in the session either way, but the transfer reported success with
+  no sign of the failed turn; a seed turn that still fails is now reported in
+  the transfer's output (`seedError` in `--json`).
+
 ## 1.0.4
 
 `/grok:adversarial-review` never reviewed anything. Every run came back as
