@@ -852,7 +852,7 @@ test("transfer seeds the tail of a large transcript and drops the head", () => {
   assert.match(prompt, /\(truncated\)/);
 });
 
-test("the transfer seed tells grok it needs no tools", () => {
+test("the transfer seed has no tools to act or read with, and says so", () => {
   const binDir = makeTempDir();
   installFakeGrok(binDir, "review-ok");
   const env = buildEnv(binDir);
@@ -873,6 +873,17 @@ test("the transfer seed tells grok it needs no tools", () => {
   assert.equal(result.status, 0, result.stderr + result.stdout);
   assert.match(seededTransferPrompt(binDir), /Do not run any tools/);
   assert.equal(JSON.parse(result.stdout).seedError, null);
+
+  // The prompt is not the control: the seed turn runs fenced and without the
+  // tools that act or read, since the transcript can carry text Claude read.
+  const [seed] = grokRuns(binDir);
+  assert.equal(seed[seed.indexOf("--sandbox") + 1], "read-only");
+  // An allowlist, since a denylist leaves tools it cannot name.
+  assert.equal(seed[seed.indexOf("--tools") + 1], "todo_write");
+  const removed = seed[seed.indexOf("--disallowed-tools") + 1].split(",");
+  for (const tool of ["use_tool", "search_tool", "search_replace", "write"]) {
+    assert.ok(removed.includes(tool), `the transfer seed must not keep ${tool}`);
+  }
 });
 
 test("a transfer whose seed turn ran out of turns says so", () => {
