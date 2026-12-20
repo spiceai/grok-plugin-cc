@@ -277,6 +277,24 @@ const REVIEW_REEMIT_PROMPT = [
   "Do not run any more tools — use the findings you already have."
 ].join("\n");
 
+// Some Grok inference refuses `--json-schema` before the model runs: on
+// Cursor-managed inference (Grok Build 2.0.25) the turn ends with one `error`
+// event and exit 1, so the constrained re-emit can never succeed there. The
+// fallback asks for the same object with the schema in the prompt, as the
+// investigative turn carries it, and still allows a single turn.
+function buildReviewReemitPromptWithSchema(schema) {
+  return [
+    "Your previous answer could not be read as a single JSON object.",
+    "Re-emit the completed review now as exactly one JSON object matching the schema in <output_schema>.",
+    "Output only that object: no prose, no code fences, no progress updates, and no second copy.",
+    "Do not run any more tools — use the findings you already have.",
+    "",
+    "<output_schema>",
+    JSON.stringify(schema, null, 2),
+    "</output_schema>"
+  ].join("\n");
+}
+
 // Re-emitting is the wrong ask when the previous object parsed perfectly and
 // simply said nothing; repeating "emit valid JSON" invites the same stub back.
 // This turn runs with the tools available, because an unfinished review usually
@@ -794,7 +812,7 @@ async function executeReviewRun(request) {
         ? "Grok's JSON was incomplete and had to be repaired. Asking it to restate the review."
         : "Grok returned unusable JSON. Asking it to re-emit the final object."
     );
-    const retry = await runAppServerTurn(context.repoRoot, {
+    let retry = await runAppServerTurn(context.repoRoot, {
       prompt: REVIEW_REEMIT_PROMPT,
       resumeThreadId: result.threadId,
       model: request.model,
@@ -804,6 +822,22 @@ async function executeReviewRun(request) {
       onProgress: request.onProgress
     });
     sandboxOutcomes.push(retry.sandbox);
+    // A constrained turn that failed before any assistant message was refused,
+    // not answered (its finalMessage is then the error text).
+    if (retry.status !== 0 && (retry.messageSegments?.length ?? 0) === 0) {
+      request.onProgress?.(
+        `Grok could not run the schema-constrained re-emit${retry.error?.message ? ` (${retry.error.message})` : ""}. Asking again with the schema in the prompt.`
+      );
+      retry = await runAppServerTurn(context.repoRoot, {
+        prompt: buildReviewReemitPromptWithSchema(schema),
+        resumeThreadId: result.threadId,
+        model: request.model,
+        sandbox: "read-only",
+        maxTurns: 1,
+        onProgress: request.onProgress
+      });
+      sandboxOutcomes.push(retry.sandbox);
+    }
     const retryParsed = parseReviewOutput(retry, { schema, requireInspection: requireInspection && !inspected });
     // Take the retry when it is a clean parse. When it also had to be salvaged
     // it is no more trustworthy than what we already had, so it only wins if the
@@ -1073,6 +1107,9 @@ function renderTransferResult(payload) {
     `Grok session ID: ${payload.threadId}`,
     `Resume in Grok: ${payload.resumeCommand}`
   ];
+  if (payload.seedError) {
+    lines.push(`Grok's reply to the transferred context ended with an error: ${payload.seedError}. The context is in the session.`);
+  }
   return `${lines.join("\n")}\n`;
 }
 
@@ -1084,6 +1121,7 @@ async function executeTransfer(cwd, options = {}) {
   const payload = {
     threadId: result.threadId,
     resumeCommand: `grok --resume ${result.threadId}`,
+    seedError: result.error,
     sourcePath,
     sessionId: path.basename(sourcePath, ".jsonl")
   };

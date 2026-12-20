@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.0.5
+
+When Grok runs on Cursor-managed inference, a review whose JSON came back
+unreadable could not be recovered, and `/grok:transfer` always ended its seed
+turn with "max turns reached".
+
+- Grok Build 2.0.25 refuses `--json-schema` on Cursor-managed inference before
+  the model runs: the turn ends with one `error` event and exit 1. The re-emit
+  retry, the only turn that used the flag, therefore failed every time there.
+  When the constrained re-emit fails without an answer, the companion now asks
+  once more in the same session with the schema in the prompt, still allowing a
+  single turn. The constrained re-emit is still tried first, since it
+  guarantees the shape where the flag is accepted.
+- The transfer seed now tells Grok that it needs no tools. Without that, Grok
+  spent both of its turns opening the files the transcript names and stopped
+  before it replied. The context was still in the session, but the companion
+  reported the transfer as complete with no sign of the failed turn. A seed turn
+  that still fails is now reported in the transfer's output (`seedError` in
+  `--json`).
+
 ## 1.0.4
 
 `/grok:adversarial-review` never reviewed anything. Every run came back as

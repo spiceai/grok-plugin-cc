@@ -848,6 +848,9 @@ export async function importExternalAgentSession(cwd, options = {}) {
   const prompt = [
     "You are continuing work transferred from a Claude Code session.",
     "Below is the prior conversation context. Absorb it; do not restate it in full.",
+    // Without this Grok spends its turns opening the files the transcript names and
+    // ends with "max turns reached" before it replies.
+    "Do not run any tools: everything you need is below.",
     "Reply with a short confirmation that you have the context and are ready to continue.",
     "",
     "<claude_session_context>",
@@ -874,6 +877,12 @@ export async function importExternalAgentSession(cwd, options = {}) {
 
   return {
     threadId: result.threadId,
+    error:
+      result.status === 0
+        ? null
+        : result.stopReason === "max_turn_requests"
+          ? "Grok ran out of turns before it replied"
+          : result.error?.message || `grok exited with status ${result.status}`,
     stderr: result.stderr
   };
 }

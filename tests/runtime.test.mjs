@@ -678,6 +678,33 @@ test("adversarial review asks grok to re-emit when nothing parses", () => {
 });
 
 /**
+ * Cursor-managed inference refuses `--json-schema` before the model runs, so the
+ * constrained re-emit could never recover a review there. The companion then
+ * asks once more, unconstrained, with the schema in the prompt.
+ */
+test("adversarial review re-emits with the schema in the prompt when grok refuses --json-schema", () => {
+  const binDir = makeTempDir();
+  installFakeGrok(binDir, "review-reemit-schema-refused");
+  const env = buildEnv(binDir);
+  env.CLAUDE_PLUGIN_DATA = makeTempDir("plugin-data-");
+  const cwd = prepareRepo();
+
+  const result = run("node", [SCRIPT, "adversarial-review", "--json"], { cwd, env });
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  const payload = JSON.parse(result.stdout);
+
+  assert.equal(payload.parseError, null, "the schema-in-prompt re-emit should have produced a usable object");
+  assert.equal(payload.result.findings.length, 1);
+
+  const [investigation, refused, fallback] = grokRuns(binDir);
+  assert.ok(!investigation.includes("--json-schema"));
+  assert.ok(refused.includes("--json-schema"), "the constrained re-emit is still tried first");
+  assert.ok(fallback.includes("--resume"), "the fallback must resume the same grok session");
+  assert.ok(!fallback.includes("--json-schema"), "the fallback must not repeat the refused flag");
+  assert.equal(fallback[fallback.indexOf("--max-turns") + 1], "1");
+});
+
+/**
  * The failure that made every adversarial review come back empty: Grok 1.0.13
  * applies `--json-schema` to every assistant message, and under it grok-4.6
  * never calls a tool. It reasons about inspecting the diff, then its message is
@@ -823,6 +850,52 @@ test("transfer seeds the tail of a large transcript and drops the head", () => {
   assert.ok(prompt.includes("NEWEST_TURN_MARKER"), "most recent turn must be seeded");
   assert.ok(!prompt.includes("OLDEST_TURN_MARKER"), "oldest turn should have been truncated away");
   assert.match(prompt, /\(truncated\)/);
+});
+
+test("the transfer seed tells grok it needs no tools", () => {
+  const binDir = makeTempDir();
+  installFakeGrok(binDir, "review-ok");
+  const env = buildEnv(binDir);
+  env.CLAUDE_PLUGIN_DATA = makeTempDir("plugin-data-");
+  const cwd = prepareRepo();
+
+  const home = makeTempDir("home-");
+  const projectDir = path.join(home, ".claude", "projects", "test-proj");
+  fs.mkdirSync(projectDir, { recursive: true });
+  const transcript = writeTranscript(projectDir, [
+    JSON.stringify({ type: "user", message: { role: "user", content: "Look at src/main.ts" } })
+  ]);
+
+  const result = run("node", [SCRIPT, "transfer", "--source", transcript, "--json"], {
+    cwd,
+    env: { ...env, HOME: home }
+  });
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.match(seededTransferPrompt(binDir), /Do not run any tools/);
+  assert.equal(JSON.parse(result.stdout).seedError, null);
+});
+
+test("a transfer whose seed turn ran out of turns says so", () => {
+  const binDir = makeTempDir();
+  installFakeGrok(binDir, "transfer-out-of-turns");
+  const env = buildEnv(binDir);
+  env.CLAUDE_PLUGIN_DATA = makeTempDir("plugin-data-");
+  const cwd = prepareRepo();
+
+  const home = makeTempDir("home-");
+  const projectDir = path.join(home, ".claude", "projects", "test-proj");
+  fs.mkdirSync(projectDir, { recursive: true });
+  const transcript = writeTranscript(projectDir, [
+    JSON.stringify({ type: "user", message: { role: "user", content: "Look at src/main.ts" } })
+  ]);
+
+  const json = run("node", [SCRIPT, "transfer", "--source", transcript, "--json"], { cwd, env: { ...env, HOME: home } });
+  assert.equal(json.status, 0, json.stderr + json.stdout);
+  assert.equal(JSON.parse(json.stdout).seedError, "Grok ran out of turns before it replied");
+
+  const text = run("node", [SCRIPT, "transfer", "--source", transcript], { cwd, env: { ...env, HOME: home } });
+  assert.equal(text.status, 0, text.stderr + text.stdout);
+  assert.match(text.stdout, /ended with an error: Grok ran out of turns before it replied\. The context is in the session\./);
 });
 
 test("transfer seeds a small transcript in full", () => {
