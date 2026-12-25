@@ -80,11 +80,18 @@ function measureCombinedGitOutputBytes(cwd, argSets, maxBytes) {
 }
 
 function buildBranchComparison(cwd, baseRef) {
-  const mergeBase = gitChecked(cwd, ["merge-base", "HEAD", baseRef]).stdout.trim();
+  // Resolve both endpoints once so the prompt, diff and receipt agree even
+  // when another checkout or fetch moves a ref during collection.
+  const commit = (ref) => gitChecked(cwd, ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`]).stdout.trim();
+  const head = commit("HEAD");
+  const baseSha = commit(baseRef);
+  const mergeBase = gitChecked(cwd, ["merge-base", head, baseSha]).stdout.trim();
   return {
+    head,
+    baseSha,
     mergeBase,
-    commitRange: `${mergeBase}..HEAD`,
-    reviewRange: `${baseRef}...HEAD`
+    commitRange: `${mergeBase}..${head}`,
+    reviewRange: `${baseSha}...${head}`
   };
 }
 
@@ -655,7 +662,7 @@ function buildAdversarialCollectionGuidance(options = {}) {
   }
 
   if (options.mode === "branch" && options.comparison?.mergeBase) {
-    const range = `${options.comparison.mergeBase}..HEAD`;
+    const range = options.comparison.commitRange;
     lines.push(
       `Scope is pinned to \`git diff ${range}\`.`,
       includeDiff

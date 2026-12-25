@@ -477,10 +477,11 @@ test("collection guidance pins the exact review range and file list", () => {
 
   const target = resolveReviewTarget(cwd, {});
   const context = collectReviewContext(cwd, target);
+  const reviewedHead = run("git", ["rev-parse", "HEAD"], { cwd }).stdout.trim();
   const mergeBase = run("git", ["merge-base", "HEAD", target.baseRef], { cwd }).stdout.trim();
 
   assert.equal(context.inputMode, "self-collect");
-  assert.match(context.collectionGuidance, new RegExp(`git diff ${mergeBase}\\.\\.HEAD`));
+  assert.match(context.collectionGuidance, new RegExp(`git diff ${mergeBase}\\.\\.${reviewedHead}`));
   assert.match(context.collectionGuidance, /In scope \(3 file\(s\)\): a\.js, b\.js, c\.js/);
   assert.match(context.collectionGuidance, /outside that list is out of scope/i);
   assert.match(context.collectionGuidance, /git show HEAD/, "the wrong commands must be named explicitly");

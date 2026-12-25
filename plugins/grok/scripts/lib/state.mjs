@@ -6,7 +6,7 @@ import path from "node:path";
 import { resolveWorkspaceRoot } from "./workspace.mjs";
 
 const STATE_VERSION = 1;
-const PLUGIN_DATA_ENV = "CLAUDE_PLUGIN_DATA";
+export const PLUGIN_DATA_ENV = "GROK_COMPANION_PLUGIN_DATA";
 const FALLBACK_STATE_ROOT_DIR = path.join(os.tmpdir(), "grok-companion");
 const STATE_FILE_NAME = "state.json";
 const LOCK_FILE_NAME = "state.json.lock";
@@ -120,7 +120,9 @@ export function resolveStateDir(cwd) {
   const slugSource = path.basename(workspaceRoot) || "workspace";
   const slug = slugSource.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "workspace";
   const hash = createHash("sha256").update(canonicalWorkspaceRoot).digest("hex").slice(0, 16);
-  const pluginDataDir = process.env[PLUGIN_DATA_ENV];
+  // A session shell is shared by every plugin. Prefer our SessionStart export.
+  // Hooks and standalone invocations can still supply Claude's per-plugin path.
+  const pluginDataDir = process.env[PLUGIN_DATA_ENV] || process.env.CLAUDE_PLUGIN_DATA;
   const stateRoot = pluginDataDir ? path.join(pluginDataDir, "state") : FALLBACK_STATE_ROOT_DIR;
   return path.join(stateRoot, `${slug}-${hash}`);
 }
@@ -212,10 +214,9 @@ function removeFileIfExists(filePath) {
   }
 }
 
-function saveStateLocked(cwd, state) {
-  const previousJobs = loadState(cwd).jobs;
+function saveStateLocked(cwd, state, previousJobs) {
   ensureStateDir(cwd);
-  const nextJobs = pruneJobs(mergeJobs(previousJobs, state.jobs ?? []));
+  const nextJobs = pruneJobs(state.jobs ?? []);
   const nextState = {
     version: STATE_VERSION,
     config: {
@@ -239,7 +240,11 @@ function saveStateLocked(cwd, state) {
 }
 
 export function saveState(cwd, state) {
-  return withStateLock(cwd, () => saveStateLocked(cwd, state));
+  return withStateLock(cwd, () => {
+    // Only callers bringing an outside snapshot need to merge concurrent jobs.
+    const previousJobs = loadState(cwd).jobs;
+    return saveStateLocked(cwd, { ...state, jobs: mergeJobs(previousJobs, state.jobs ?? []) }, previousJobs);
+  });
 }
 
 /**
@@ -250,8 +255,11 @@ export function saveState(cwd, state) {
 export function updateState(cwd, mutate) {
   return withStateLock(cwd, () => {
     const state = loadState(cwd);
+    // This snapshot is current under the lock. Respect explicit removals
+    // (SessionEnd) and use the old index to clean up just their artifacts.
+    const previousJobs = [...state.jobs];
     mutate(state);
-    return saveStateLocked(cwd, state);
+    return saveStateLocked(cwd, state, previousJobs);
   });
 }
 

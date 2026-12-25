@@ -132,6 +132,9 @@ same prompt is a **retarget regression**, not a limit of the design. Every bug
 found so far had this shape (a Codex-valid value copied into a Grok-invalid
 slot), which is exactly why the comparison earns its keep.
 
+The Codex comparison uses `../codex-plugin-cc/plugins/codex` relative to the repository root.
+Clone [Spice AI’s Codex fork](https://github.com/spiceai/codex-plugin-cc) alongside this checkout or set `CODEX_PLUGIN_DIR` to the plugin directory.
+
 ```bash
 node evals/run-evals.mjs --provider grok  --suite ab-evals.json --config with_plugin
 node evals/run-evals.mjs --provider codex --suite ab-evals.json --config with_plugin

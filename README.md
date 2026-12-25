@@ -20,10 +20,10 @@ they already have.
 
 ## Install
 
-Add the marketplace in Claude Code (when published), or install from a local checkout:
+Add the Spice AI marketplace in Claude Code or install from a local checkout.
 
 ```bash
-/plugin marketplace add <owner>/grok-plugin-cc
+/plugin marketplace add spiceai/grok-plugin-cc
 ```
 
 Install the plugin:
@@ -125,6 +125,24 @@ Examples:
 ```
 
 This command is read-only. It does not fix code. Grok runs under its `read-only` sandbox, and the companion checks afterwards that the sandbox was actually enforced and that the working tree is unchanged, warning above the findings if either is not so.
+
+### Review results for automation
+
+From the checkout being reviewed, run the installed companion with the path to its plugin directory in `PLUGIN_ROOT`.
+Fetch the PR base first and replace `origin/main` with that remote branch.
+
+```bash
+node "$PLUGIN_ROOT/scripts/grok-companion.mjs" adversarial-review --base origin/main --wait --json
+```
+
+Both `review --json` and `adversarial-review --json` return `engine` and the exact `jobId` stored for that invocation.
+Use `result <jobId> --json` to retrieve it while the job is retained. Concurrent reviews can finish in any order.
+
+For a branch adversarial review, `context.head`, `context.baseSha` and `context.mergeBase` identify the commits used to build the diff.
+Check the process exit code and those commits before using `result.verdict` and `result.findings`.
+A `needs-attention` review can exit zero. A failed invocation provides no approval.
+
+The session hook exports `GROK_COMPANION_PLUGIN_DATA` for this plugin. Standalone calls can still use `CLAUDE_PLUGIN_DATA` with a dedicated directory.
 
 ### `/grok:rescue`
 

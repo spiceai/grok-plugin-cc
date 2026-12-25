@@ -32,12 +32,12 @@ export const PROVIDERS = {
     // exports GROK_BIN pointing at the real binary.
     extraEnv: (shimDir) => ({ GROK_BIN: path.join(shimDir, "grok") }),
     progressMarker: "\\[grok\\]",
-    isCliInvocation: (argv) => argv.includes("-p") || argv.includes("--single")
+    isCliInvocation: (argv) => argv.includes("-p") || argv.includes("--prompt-file") || argv.includes("--single")
   },
   codex: {
     id: "codex",
     label: "codex",
-    pluginDir: process.env.CODEX_PLUGIN_DIR || "/Users/lukim/.claude/plugins/cache/openai-codex/codex/1.0.6",
+    pluginDir: process.env.CODEX_PLUGIN_DIR || path.join(REPO_ROOT, "..", "codex-plugin-cc", "plugins", "codex"),
     rescueAgent: "codex:codex-rescue",
     binName: "codex",
     realBinEnvVar: "CODEX_REAL_BIN",

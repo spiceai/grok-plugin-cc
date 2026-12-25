@@ -1,19 +1,19 @@
 {
   "name": "xai-grok",
   "owner": {
-    "name": "xAI"
+    "name": "Spice AI"
   },
   "metadata": {
     "description": "Grok Build plugins to use in Claude Code for delegation and code review.",
-    "version": "1.0.5"
+    "version": "1.1.0"
   },
   "plugins": [
     {
       "name": "grok",
       "description": "Use Grok Build from Claude Code to review code or delegate tasks.",
-      "version": "1.0.5",
+      "version": "1.1.0",
       "author": {
-        "name": "xAI"
+        "name": "Spice AI"
       },
       "source": "./plugins/grok"
     }

@@ -29,7 +29,10 @@ function loadState() {
 }
 
 function saveState(state) {
-  fs.writeFileSync(STATE_PATH, JSON.stringify(state, null, 2));
+  // Concurrent CLI probes must never read a partially written fixture.
+  const temp = STATE_PATH + "." + process.pid;
+  fs.writeFileSync(temp, JSON.stringify(state, null, 2));
+  fs.renameSync(temp, STATE_PATH);
 }
 
 function emit(obj) {

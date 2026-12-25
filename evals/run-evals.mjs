@@ -51,7 +51,10 @@ const CONFIGS = {
 function buildPluginIsolationSettings() {
   const disabled = {};
   // Known provider surfaces, in case the settings file cannot be read at all.
-  for (const name of ["grok@spicehq", "codex@spicehq"]) {
+  for (const name of [
+    "antigravity@spiceai-antigravity", "grok@xai-grok", "codex@openai-codex", "codex@spiceai-codex",
+    "antigravity@spicehq", "grok@spicehq", "codex@spicehq"
+  ]) {
     disabled[name] = false;
   }
   for (const dir of [process.env.CLAUDE_CONFIG_DIR, path.join(os.homedir(), ".claude")].filter(Boolean)) {

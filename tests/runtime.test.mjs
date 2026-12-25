@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { buildEnv, installFakeGrok } from "./fake-grok-fixture.mjs";
 import { initGitRepo, makeTempDir, run } from "./helpers.mjs";
-import { resolveStateDir } from "../plugins/grok/scripts/lib/state.mjs";
+import { resolveStateDir, resolveJobLogFile, upsertJob, writeJobFile } from "../plugins/grok/scripts/lib/state.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGIN_ROOT = path.join(ROOT, "plugins", "grok");
@@ -1139,11 +1139,89 @@ test("native branch review pins the commit range and file list in its prompt", (
   const result = run("node", [SCRIPT, "review", "--json"], { cwd, env });
   assert.equal(result.status, 0, result.stderr + result.stdout);
 
+  const reviewedHead = run("git", ["rev-parse", "HEAD"], { cwd }).stdout.trim();
   const mergeBase = run("git", ["merge-base", "HEAD", "origin/main"], { cwd }).stdout.trim();
   const state = JSON.parse(fs.readFileSync(path.join(binDir, "fake-grok-state.json"), "utf8"));
   const prompt = state.lastPrompt;
 
-  assert.match(prompt, new RegExp(`git diff ${mergeBase}\\.\\.HEAD`), "the exact range must be named");
+  assert.match(prompt, new RegExp(`git diff ${mergeBase}\\.\\.${reviewedHead}`), "the exact range must be named");
   assert.match(prompt, /Only these 1 file\(s\) are in scope: feature\.js/);
   assert.doesNotMatch(prompt, /Use git to inspect the diff against the base branch\./);
+});
+
+test("branch reviews return their own job ID and the commit range in the stored result", () => {
+  const cwd = makeTempDir();
+  const bin = makeTempDir();
+  installFakeGrok(bin);
+  initGitRepo(cwd);
+  fs.writeFileSync(path.join(cwd, "app.js"), "const n = 1;\n");
+  run("git", ["add", "."], { cwd });
+  run("git", ["commit", "-m", "base"], { cwd });
+  const base = run("git", ["rev-parse", "HEAD"], { cwd }).stdout.trim();
+  run("git", ["checkout", "-b", "change"], { cwd });
+  fs.writeFileSync(path.join(cwd, "app.js"), "const n = 2;\n");
+  run("git", ["commit", "-am", "change"], { cwd });
+  const head = run("git", ["rev-parse", "HEAD"], { cwd }).stdout.trim();
+  const env = buildEnv(bin);
+  env.CLAUDE_PLUGIN_DATA = makeTempDir();
+  const invoke = (...args) => {
+    const proc = run("node", [SCRIPT, ...args, "--json"], { cwd, env });
+    assert.equal(proc.status, 0, proc.stderr + proc.stdout);
+    return JSON.parse(proc.stdout);
+  };
+  const first = invoke("adversarial-review", "--wait", "--base", "main");
+  const second = invoke("review", "--wait", "--base", "main");
+  assert.equal(first.engine, "grok");
+  assert.match(first.jobId, /^review-/);
+  assert.equal(first.context.head, head);
+  assert.equal(first.context.baseSha, base);
+  assert.equal(first.context.mergeBase, base);
+  assert.ok(first.result.verdict);
+  assert.equal(second.engine, "grok");
+  assert.match(second.jobId, /^review-/);
+  assert.notEqual(second.jobId, first.jobId);
+  assert.deepEqual(invoke("result", first.jobId).storedJob.result, first);
+});
+
+test("session hooks isolate the plugin data directory and remove only the ending session", () => {
+  const cwd = makeTempDir();
+  initGitRepo(cwd);
+  const data = makeTempDir();
+  const envFile = path.join(makeTempDir(), "session.sh");
+  const start = run("node", [SESSION_HOOK, "SessionStart"], {
+    cwd,
+    env: { ...process.env, CLAUDE_PLUGIN_DATA: data, CLAUDE_ENV_FILE: envFile },
+    input: JSON.stringify({ session_id: "one" })
+  });
+  assert.equal(start.status, 0, start.stderr);
+  const exports = fs.readFileSync(envFile, "utf8");
+  assert.ok(exports.includes(`export GROK_COMPANION_PLUGIN_DATA='${data}'`));
+  assert.doesNotMatch(exports, /export CLAUDE_PLUGIN_DATA=/);
+  const other = makeTempDir();
+  const env = { ...process.env, GROK_COMPANION_PLUGIN_DATA: data, CLAUDE_PLUGIN_DATA: other };
+  const previous = process.env.GROK_COMPANION_PLUGIN_DATA;
+  process.env.GROK_COMPANION_PLUGIN_DATA = data;
+  let state;
+  try {
+    state = resolveStateDir(cwd);
+    assert.equal(path.dirname(state), path.join(data, "state"));
+    for (const sessionId of ["one", "two"]) {
+      const logFile = resolveJobLogFile(cwd, sessionId);
+      fs.writeFileSync(logFile, "log");
+      const job = { sessionId, id: sessionId, status: "completed", logFile };
+      writeJobFile(cwd, sessionId, job);
+      upsertJob(cwd, job);
+    }
+  } finally {
+    if (previous == null) delete process.env.GROK_COMPANION_PLUGIN_DATA;
+    else process.env.GROK_COMPANION_PLUGIN_DATA = previous;
+  }
+  const end = run("node", [SESSION_HOOK, "SessionEnd"], {
+    cwd, env, input: JSON.stringify({ cwd, session_id: "one" })
+  });
+  assert.equal(end.status, 0, end.stderr);
+  assert.deepEqual(fs.readdirSync(other), []);
+  const saved = JSON.parse(fs.readFileSync(path.join(state, "state.json"), "utf8"));
+  assert.deepEqual(saved.jobs.map((job) => job.id), ["two"]);
+  assert.deepEqual(fs.readdirSync(path.join(state, "jobs")).sort(), ["two.json", "two.log"]);
 });

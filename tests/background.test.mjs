@@ -14,7 +14,8 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 
 import { buildEnv, installFakeGrok } from "./fake-grok-fixture.mjs";
@@ -411,19 +412,14 @@ test("concurrent background reviews all survive in the job index", async () => {
   const { env, cwd } = prepareCompanion("review-ok");
   const CONCURRENT = 3;
 
-  const children = Array.from({ length: CONCURRENT }, (_, index) =>
-    spawn("node", [SCRIPT, "adversarial-review", "--json", `focus ${index}`], { cwd, env, stdio: "ignore" })
-  );
-
-  await Promise.all(
-    children.map(
-      (child) =>
-        new Promise((resolve, reject) => {
-          child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`review exited ${code}`))));
-          child.on("error", reject);
-        })
+  const runCompanion = promisify(execFile);
+  const results = await Promise.all(
+    Array.from({ length: CONCURRENT }, (_, index) =>
+      runCompanion(process.execPath, [SCRIPT, "adversarial-review", "--json", `focus ${index}`], { cwd, env })
     )
   );
+  const jobIds = results.map(({ stdout }) => JSON.parse(stdout).jobId);
+  assert.equal(new Set(jobIds).size, CONCURRENT);
 
   const status = run("node", [SCRIPT, "status", "--all", "--json"], { cwd, env });
   assert.equal(status.status, 0, status.stderr);
@@ -435,6 +431,7 @@ test("concurrent background reviews all survive in the job index", async () => {
     CONCURRENT,
     `expected ${CONCURRENT} background reviews in the index, found ${finished.length} — concurrent runs deleted each other`
   );
+  assert.deepEqual(finished.map((job) => job.id).sort(), jobIds.sort());
   for (const job of finished) {
     assert.equal(job.status, "completed");
   }

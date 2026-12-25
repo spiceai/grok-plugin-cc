@@ -1,6 +1,6 @@
 {
-  "name": "@xai/grok-plugin-cc",
-  "version": "1.0.5",
+  "name": "@spiceai/grok-plugin-cc",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Use Grok Build from Claude Code to review code or delegate tasks.",
