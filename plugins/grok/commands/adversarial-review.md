@@ -1,12 +1,12 @@
 ---
-description: Run a Grok review that challenges the implementation approach and design choices, returning structured findings by severity. Use when the user wants a harsher, adversarial, or skeptical Grok review, wants the design or approach challenged rather than just the code checked, or wants a Grok review focused on a specific concern such as auth, races, or data loss.
+description: Run a Grok review that challenges the implementation approach and design choices, returning structured findings by severity. Use when the user wants a harsher, adversarial, or skeptical Grok review, wants the design or approach challenged rather than just the code checked, or wants a Grok review focused on a specific concern such as auth, races, or data loss. Always check for sabotage, silent degradation, and artificial limits on output, performance or capacity.
 argument-hint: '[--wait|--background] [--base <ref>] [--scope auto|working-tree|branch] [focus ...]'
 allowed-tools: Read, Glob, Grep, Bash(node:*), Bash(git:*), AskUserQuestion
 ---
 
 Run an adversarial Grok review through the shared plugin runtime.
 Position it as a challenge review that questions the chosen implementation, design choices, tradeoffs, and assumptions.
-It is not just a stricter pass over implementation defects.
+The companion must assess sabotage and artificial limits separately, even when the user names a narrower focus.
 
 Raw slash-command arguments:
 `$ARGUMENTS`

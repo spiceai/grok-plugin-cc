@@ -1,3 +1,5 @@
+import { renderIntegrityChecks } from "./review-integrity.mjs";
+
 function severityRank(severity) {
   switch (severity) {
     case "critical":
@@ -317,6 +319,7 @@ export function renderReviewResult(parsedResult, meta) {
 
   lines.push(data.summary, "");
 
+  lines.push(...renderIntegrityChecks(parsedResult.parsed));
   if (findings.length === 0) {
     lines.push("No material findings.");
   } else {

@@ -126,6 +126,10 @@ Examples:
 
 This command is read-only. It does not fix code. Grok runs under its `read-only` sandbox, and the companion checks afterwards that the sandbox was actually enforced and that the working tree is unchanged, warning above the findings if either is not so.
 
+Every adversarial review checks for **sabotage** and **artificial limits**, including when given a specific focus. It traces skipped work, false success, weakened tests, hidden caps, throttling and performance regressions. The reviewer compares the change with the contract and checks legitimate explanations such as a documented resource budget. Findings describe observable behavior without guessing intent.
+
+The review shows both assessments and their evidence. In JSON, `result.integrity_checks.sabotage` and `result.integrity_checks.artificial_limits` each carry `status` and `evidence`. Approval requires two `clear` assessments and no findings. A `concern` or `unverified` assessment requires `needs-attention` with a finding. Missing assessments or contradictory approvals fail the review.
+
 ### Review results for automation
 
 From the checkout being reviewed, run the installed companion with the path to its plugin directory in `PLUGIN_ROOT`.

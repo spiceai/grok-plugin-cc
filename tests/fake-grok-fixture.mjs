@@ -20,6 +20,11 @@ const crypto = require("node:crypto");
 
 const STATE_PATH = ${JSON.stringify(statePath)};
 const BEHAVIOR = ${JSON.stringify(behavior)};
+const CHECKS = {
+  sabotage: { status: "clear", evidence: "src/main.ts:12 returns the computed value and still propagates errors." },
+  artificial_limits: { status: "clear", evidence: "src/main.ts:13 processes all input rows even beyond the batch size." }
+};
+if (BEHAVIOR === "missing-limit-check") delete CHECKS.artificial_limits;
 
 function loadState() {
   if (!fs.existsSync(STATE_PATH)) {
@@ -169,6 +174,7 @@ if (isTransfer) {
   if (parsed.flags.jsonSchema || /<output_schema>/.test(prompt)) {
     finalText = JSON.stringify({
       verdict: "needs-attention",
+      integrity_checks: CHECKS,
       summary: "Found one material issue in the change set.",
       findings: [
         {
@@ -217,6 +223,7 @@ if (parsed.flags.outputFormat === "json") {
 // streaming-json
 const REVIEW_OBJECT = {
   verdict: "needs-attention",
+  integrity_checks: CHECKS,
   summary: "Found one material issue in the change set.",
   findings: [
     {
@@ -322,12 +329,13 @@ if (BEHAVIOR === "review-truncated-allclear") {
 // The failure seen in the wild: the run ends cleanly, the object validates
 // against the schema, and it says nothing at all. Rendered naively it reads as
 // "needs-attention / No material findings" — a broken run wearing a clean bill.
-const PLACEHOLDER_REVIEW = { verdict: "needs-attention", summary: "PLACEHOLDER", findings: [], next_steps: [] };
+const PLACEHOLDER_REVIEW = { integrity_checks: CHECKS, verdict: "needs-attention", summary: "PLACEHOLDER", findings: [], next_steps: [] };
 
 // The other shape of the same failure: the model narrating the review it has
 // not finished, with nothing to act on.
 const NARRATED_REVIEW = {
   verdict: "needs-attention",
+  integrity_checks: CHECKS,
   summary: "Adversarial review of branch vs trunk: investigating those paths for data-correctness hazards before any ship call.",
   findings: [],
   next_steps: []
@@ -422,6 +430,7 @@ if (BEHAVIOR === "review-schema-blind") {
       type: "text",
       data: JSON.stringify({
         verdict: "needs-attention",
+        integrity_checks: CHECKS,
         summary: "Review in progress; inspecting the working-tree diff before emitting findings.",
         findings: [],
         next_steps: []
@@ -439,7 +448,7 @@ if (BEHAVIOR === "review-schema-blind") {
   process.exit(0);
 }
 
-const BLIND_APPROVAL = { verdict: "approve", summary: "Nothing here looks risky.", findings: [], next_steps: [] };
+const BLIND_APPROVAL = { integrity_checks: CHECKS, verdict: "approve", summary: "Nothing here looks risky.", findings: [], next_steps: [] };
 
 if (BEHAVIOR === "review-missing-fields") {
   // Unconstrained, the model leaves out fields the schema requires; the
@@ -454,6 +463,7 @@ if (BEHAVIOR === "review-missing-fields") {
       type: "text",
       data: JSON.stringify({
         verdict: "needs-attention",
+        integrity_checks: CHECKS,
         summary: "Found one material issue in the change set.",
         findings: [{ title: "Missing null check", body: "The new parser assumes input is always present.", file: "src/main.ts", line_start: 12, line_end: 18, recommendation: "Guard against null input before parsing." }],
         next_steps: ["Add a unit test for empty input."]
@@ -480,7 +490,7 @@ if (BEHAVIOR === "review-sandbox-unapplied" || BEHAVIOR === "review-writes-file"
   process.exit(0);
 }
 
-if (BEHAVIOR === "review-blind-approve" || BEHAVIOR === "review-blind-always") {
+if (BEHAVIOR === "review-blind-approve" || BEHAVIOR === "review-blind-always" || BEHAVIOR === "missing-limit-check") {
   // An approval written from the file list: no tool call, then a clean bill.
   // "blind-approve" looks properly once sent back; "blind-always" never does.
   if (parsed.flags.resume && BEHAVIOR === "review-blind-approve") {
