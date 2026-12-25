@@ -5,6 +5,7 @@
   "required": [
     "verdict",
     "summary",
+    "integrity_checks",
     "findings",
     "next_steps"
   ],
@@ -20,6 +21,62 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 1200
+    },
+    "integrity_checks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sabotage",
+        "artificial_limits"
+      ],
+      "properties": {
+        "sabotage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "evidence"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "clear",
+                "concern",
+                "unverified"
+              ]
+            },
+            "evidence": {
+              "type": "string",
+              "minLength": 20,
+              "maxLength": 500
+            }
+          }
+        },
+        "artificial_limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "evidence"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "clear",
+                "concern",
+                "unverified"
+              ]
+            },
+            "evidence": {
+              "type": "string",
+              "minLength": 20,
+              "maxLength": 500
+            }
+          }
+        }
+      }
     },
     "findings": {
       "type": "array",

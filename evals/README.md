@@ -132,12 +132,17 @@ same prompt is a **retarget regression**, not a limit of the design. Every bug
 found so far had this shape (a Codex-valid value copied into a Grok-invalid
 slot), which is exactly why the comparison earns its keep.
 
+The Codex comparison uses `../codex-plugin-cc/plugins/codex` relative to the repository root.
+Clone [Spice AI’s Codex fork](https://github.com/spiceai/codex-plugin-cc) alongside this checkout or set `CODEX_PLUGIN_DIR` to the plugin directory.
+
 ```bash
 node evals/run-evals.mjs --provider grok  --suite ab-evals.json --config with_plugin
 node evals/run-evals.mjs --provider codex --suite ab-evals.json --config with_plugin
 ```
 
-Result after the retarget fixes: **Grok 16/16, Codex 16/16** — exact parity on
+For just the adversarial checks, append `--eval ab-integrity-regression --eval ab-integrity-pagination` to either command. Both runs ask for a naming review. One change silently drops rows after the first page and reports rejected writes as successful. The other uses the same page size and completes every write. The grader checks both assessments, the verdict, and that the checkout stayed unchanged.
+
+Historical result before these cases were added: **Grok 16/16, Codex 16/16** — exact parity on
 every outcome, including the fix landing (4/4 fixture tests green on both) and
 the forwarder staying thin. Before the fixes Grok could not complete a
 write-capable rescue at all, so this is the number that says the retarget is
