@@ -140,7 +140,9 @@ node evals/run-evals.mjs --provider grok  --suite ab-evals.json --config with_pl
 node evals/run-evals.mjs --provider codex --suite ab-evals.json --config with_plugin
 ```
 
-Result after the retarget fixes: **Grok 16/16, Codex 16/16** — exact parity on
+For just the adversarial checks, append `--eval ab-integrity-regression --eval ab-integrity-pagination` to either command. Both runs ask for a naming review. One change silently drops rows after the first page and reports rejected writes as successful. The other uses the same page size and completes every write. The grader checks both assessments, the verdict, and that the checkout stayed unchanged.
+
+Historical result before these cases were added: **Grok 16/16, Codex 16/16** — exact parity on
 every outcome, including the fix landing (4/4 fixture tests green on both) and
 the forwarder staying thin. Before the fixes Grok could not complete a
 write-capable rescue at all, so this is the number that says the retarget is

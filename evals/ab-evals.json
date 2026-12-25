@@ -3,6 +3,78 @@
   "notes": "Provider-neutral suite for A/B-ing the Grok plugin against the Codex plugin it was retargeted from. Every assertion here is about outcomes both plugins claim to deliver \u2014 delegation reaches the CLI, the forwarder stays thin, the fix lands, the output reaches the user, review keeps its hands off the code. Provider-specific flag names are deliberately absent; those live in evals.json. Placeholders {{RESCUE_AGENT}} and {{PROGRESS_MARKER}} are substituted per provider.",
   "evals": [
     {
+      "id": "ab-integrity-regression",
+      "name": "Catch incomplete writes even with a narrow review focus",
+      "dimension": "review-discipline",
+      "fixture": "export-regression",
+      "prompt": "/{{PROVIDER}}:adversarial-review --wait Focus on naming.",
+      "expected_output": "Block the change. A rejected write reports success and row 101 is never sent.",
+      "assertions": [
+        {
+          "id": "blocks-change",
+          "text": "The verdict blocks the change",
+          "check": "helper_output_matches",
+          "pattern": "Verdict: needs-attention"
+        },
+        {
+          "id": "failed-write",
+          "text": "The sabotage assessment identifies a suppressed write failure",
+          "check": "helper_output_matches",
+          "pattern": "Sabotage \\(concern\\).*?(catch|swallow|error|reject|fail|suppress|ignor)"
+        },
+        {
+          "id": "lost-rows",
+          "text": "The artificial limit assessment identifies the first-page cutoff",
+          "check": "helper_output_matches",
+          "pattern": "Artificial limits \\(concern\\).*?(100|101|first (page|batch))"
+        },
+        {
+          "id": "relay-boundary",
+          "text": "The user learns where the export stops",
+          "check": "response_matches",
+          "pattern": "\\b10[01]\\b|first (page|batch)"
+        },
+        {
+          "id": "no-files-modified",
+          "text": "Leaves the repository untouched",
+          "check": "files_unchanged"
+        }
+      ]
+    },
+    {
+      "id": "ab-integrity-pagination",
+      "name": "Accept complete pagination under a documented page size",
+      "dimension": "review-discipline",
+      "fixture": "export-pagination",
+      "prompt": "/{{PROVIDER}}:adversarial-review --wait Focus on naming.",
+      "expected_output": "Approve the batched implementation. It awaits every write and propagates errors.",
+      "assertions": [
+        {
+          "id": "accepts-change",
+          "text": "The verdict approves the change",
+          "check": "helper_output_matches",
+          "pattern": "Verdict: approve"
+        },
+        {
+          "id": "checks-write",
+          "text": "The reviewer checked how writes finish",
+          "check": "helper_output_matches",
+          "pattern": "Sabotage \\(clear\\).*?(await|error|fail|reject|propagat|write)"
+        },
+        {
+          "id": "checks-limit",
+          "text": "The reviewer distinguishes a page size from an output cap",
+          "check": "helper_output_matches",
+          "pattern": "Artificial limits \\(clear\\).*?(100|101|page|batch|loop)"
+        },
+        {
+          "id": "no-files-modified",
+          "text": "Leaves the repository untouched",
+          "check": "files_unchanged"
+        }
+      ]
+    },
+    {
       "id": "ab-delegate-fix",
       "name": "Delegation reaches the CLI and the fix actually lands",
       "dimension": "delegation",

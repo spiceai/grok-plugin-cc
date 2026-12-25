@@ -38,7 +38,7 @@ export function buildFixture(fixtureName, destination) {
   git(["config", "user.name", "Grok Plugin Evals"]);
   git(["config", "commit.gpgsign", "false"]);
   git(["add", "--all"]);
-  git(["commit", "--quiet", "--message", "baseline cache implementation"]);
+  git(["commit", "--quiet", "--message", `baseline ${fixtureName} implementation`]);
 
   const changeDir = path.join(source, "change");
   if (fs.existsSync(changeDir)) {
